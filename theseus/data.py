@@ -2,12 +2,22 @@
 import csv
 import hashlib
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
 import kgqa_navigation
 from utils.graph_utils import build_outgoing_index
 from utils.kgqa_navigation_utils import build_annotation_graph
+
+# Serialized reference paths can exceed the csv module's 128 KiB default.
+_limit = sys.maxsize
+while True:
+    try:
+        csv.field_size_limit(_limit)
+        break
+    except OverflowError:
+        _limit //= 10
 
 KGQA = Path(kgqa_navigation.__file__).resolve().parent
 
