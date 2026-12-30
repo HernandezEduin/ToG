@@ -49,6 +49,8 @@ def run(datas, question_string, args):
         pre_heads= [-1] * len(topic_entity)
         flag_printed = False
         for depth in range(1, args.depth+1):
+            if local_backend.get() is not None:
+                local_backend.get().depth = depth
             current_entity_relations_list = []
             i=0
             for entity in topic_entity:

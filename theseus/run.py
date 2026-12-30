@@ -2,11 +2,12 @@
 import argparse
 import json
 import random
+import subprocess
 from pathlib import Path
 
 from ToG import main_freebase
 from .backend import Episode, connect
-from .data import KGQA, Dataset
+from .data import KGQA, Dataset, digest
 
 
 def parse_args():
@@ -41,6 +42,31 @@ def parse_args():
     return args
 
 
+def revision(root):
+    try:
+        return subprocess.check_output(
+            ["git", "-C", str(root), "rev-parse", "HEAD"], text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def manifest(args, data, client):
+    settings = {k: v for k, v in vars(args).items() if k not in {
+        "LLM_type", "opeani_api_keys", "api_config", "data_dir", "model_config", "output"
+    }}
+    return {
+        "upstream": "7ccbb92e17579f934bb778386230de47eca0ab67",
+        "fork": revision(Path(__file__).resolve().parents[1]),
+        "llm_kgqa": revision(KGQA),
+        "settings": {**settings, "variant": data.variant, "context_window": data.context},
+        "input_sha256": data.hashes, "model_profile": client.model_profile.to_dict(),
+        "model": client.model_choice, "backend": "openwebui" if client.api_key else "ollama",
+        "prompt_file_sha256": digest(Path(main_freebase.__file__).with_name("prompt_list.py")),
+    }
+
+
 def main():
     args = parse_args()
     data = Dataset(args)
@@ -52,12 +78,14 @@ def main():
     client = connect(args, data.context)
     try:
         args.output.mkdir(parents=True, exist_ok=False)
+        metadata = manifest(args, data, client)
+        (args.output / "run.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
         with (args.output / "predictions.jsonl").open("x", encoding="utf-8") as out:
             for row in data.rows():
                 episode = Episode(data.for_row(row), client)
-                outputs = episode.search(row["Question"], row["Source-Entity"], args)
+                result = episode.search(row["Question"], row["Source-Entity"], args)
                 record = dict(question_id=row["Question-Number"], source=row["Source-Entity"],
-                              outputs=outputs)
+                              **result)
                 print(json.dumps(record, ensure_ascii=False), file=out, flush=True)
     finally:
         client.close()
