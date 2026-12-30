@@ -229,10 +229,24 @@ def half_stop(question, cluster_chain_of_entities, depth, args):
     save_2_jsonl(question, answer, cluster_chain_of_entities, file_name=args.dataset)
 
 
+def format_chain_prompt(cluster_chain_of_entities, profile):
+    # Upstream stores depth -> group -> triple, not depth -> triple.
+    return '\n'.join(
+        ', '.join(
+            str((head, profile.encode_relation(relation), tail))
+            if profile and hasattr(profile, "encode_relation")
+            else str((head, relation, tail))
+            for head, relation, tail in chain
+        )
+        for sublist in cluster_chain_of_entities
+        for chain in sublist
+    )
+
+
 def generate_answer(question, cluster_chain_of_entities, args): 
     profile = prompt_overrides()
     prompt = (profile.fallback if profile else answer_prompt) + question + '\n'
-    chain_prompt = '\n'.join([', '.join([str(profile.encode_relation(x) if i == 1 and profile and hasattr(profile, 'encode_relation') else x) for i, x in enumerate(chain)]) for sublist in cluster_chain_of_entities for chain in sublist])
+    chain_prompt = format_chain_prompt(cluster_chain_of_entities, profile)
     prompt += "\nKnowledge Triplets: " + chain_prompt + (profile.answer_suffix if profile else 'A: ')
     result = run_llm(prompt, args.temperature_reasoning, args.max_length, args.opeani_api_keys, args.LLM_type, stage="half_stop")
     return result
@@ -260,7 +274,7 @@ def entity_prune(total_entities_id, total_relations, total_candidates, total_top
 def reasoning(question, cluster_chain_of_entities, args):
     profile = prompt_overrides()
     prompt = (profile.reasoning if profile else prompt_evaluate) + question
-    chain_prompt = '\n'.join([', '.join([str(profile.encode_relation(x) if i == 1 and profile and hasattr(profile, 'encode_relation') else x) for i, x in enumerate(chain)]) for sublist in cluster_chain_of_entities for chain in sublist])
+    chain_prompt = format_chain_prompt(cluster_chain_of_entities, profile)
     prompt += "\nKnowledge Triplets: " + chain_prompt + (profile.answer_suffix if profile else 'A: ')
 
     response = run_llm(prompt, args.temperature_reasoning, args.max_length, args.opeani_api_keys, args.LLM_type, stage="reasoning")
