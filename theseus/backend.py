@@ -39,6 +39,7 @@ class Episode:
         self.calls = []
         self.beams = []
         self.depth = 0
+        self.empty_beam_guard = False
 
     def generate(self, prompt, temperature, max_tokens, stage):
         self.client.temperature = temperature
@@ -89,5 +90,6 @@ class Episode:
             raise RuntimeError(f"Upstream emitted {len(self.outputs)} predictions for one question")
         return {
             **self.outputs[0], "calls": self.calls, "beams": self.beams,
+            "empty_beam_guard": self.empty_beam_guard,
             "answer_stage": self.calls[-1]["stage"], "search_depth": self.depth,
         }

@@ -70,6 +70,7 @@ def score(row, record, graph, grapher):
         if not check["valid"]:
             raise ValueError(f"Invalid retained path: {check}")
     metrics.update({
+        "empty_beam_guard": int(record.get("empty_beam_guard", False)),
         "has_retained_path": int(bool(beam)),
         "terminal_answer": int(terminal in targets),
         "beam_hit": int(any(item["to"] in targets for item in beam)),

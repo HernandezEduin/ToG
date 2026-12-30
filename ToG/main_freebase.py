@@ -107,6 +107,11 @@ def run(datas, question_string, args):
             else:
                 half_stop(question, cluster_chain_of_entities, depth, args)
                 flag_printed = True
+                if local_backend.get() is not None and depth < args.depth:
+                    # Upstream has already emitted the fallback. A new iteration
+                    # would index the empty pre_heads returned by entity_prune.
+                    local_backend.get().empty_beam_guard = True
+                    break
         
         if not flag_printed:
             results = generate_without_explored_paths(question, args)
