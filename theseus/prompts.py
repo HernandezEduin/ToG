@@ -18,9 +18,17 @@ class Wikidata:
     answer_suffix = "A: "
 
     @staticmethod
+    def encode_relation(label):
+        return "wiki.relation." + label
+
+    @staticmethod
+    def decode_relation(label):
+        return label.removeprefix("wiki.relation.")
+
+    @staticmethod
     def relation(question, entity, relations, width):
         prefix = original.extract_relation_prompt_wiki % (width, width)
-        choices = "\n".join(f"{i}. {label}" for i, label in enumerate(relations, 1))
+        choices = "\n".join(f"{i}. {Wikidata.encode_relation(label)}" for i, label in enumerate(relations, 1))
         return f"{prefix}{question}\nTopic Entity: {entity}\nRelations:\n{choices}A:"
 
 
