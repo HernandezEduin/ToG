@@ -42,11 +42,38 @@ Use a fresh output directory for each run. Other profiles include `gemma4.json` 
 
 The card selects the paired QA prefix, triplets file, ID columns and context window. The default `--hops n` reads the combined QA CSV. Each row must have a unique Question-Number within the split, a Question and one Source-Entity. The shared-KG search receives only the question and start entity from the row. Gold answers and paths are used in offline evaluation. **The explicit annotations variant is a separate diagnostic** that builds each graph from the released paths and checks them against the answers. Keep its scores separate from shared-KG results.
 
+## Prompt profiles
+
+Pass `--prompt-profile` to `python -m theseus.run`. The default remains `freebase` so existing commands reproduce the original prompt selection. An explicit profile overrides the card on every dataset. With `auto`, the runner reads the card's `kg_schema` field and rejects unknown schemas.
+
+| Profile | Datasets selected by `auto` | Templates |
+| --- | --- | --- |
+| `general` | Kinship, MetaQA | Schema-independent examples and exact copying of the supplied relation labels |
+| `wikidata` | MQuAKE-ST single and multi | Original Wikidata examples and numbered relation candidates |
+| `freebase` | PathQuestion, PathQuestion-Large, CWQ-Composition | Original Freebase prompts and formatting |
+
+For a paired comparison with a prior 1024-token Kinship run, use a fresh directory.
+
+```bash
+RUN=results/kinship-dev-ministral3-general-smoke-1024
+python -m theseus.run \
+  --dataset kinship --split dev --max-questions 5 \
+  --model-config "$KGQA/configs/models/ministral-3-instruct-q4.json" \
+  --prompt-profile general --max-length 1024 --output "$RUN"
+python -m theseus.evaluate "$RUN"
+```
+
+The [general templates](theseus/prompts.py) use one relation demonstration, one entity-scoring demonstration and five examples each for sufficiency and partial-evidence answers. They allow the model to use its own knowledge. All profiles share the original six question-only examples and the system message.
+
+The profile changes prompt text only. Graph access, scoring, search, stopping and evaluation stay fixed. In particular, `wikidata` runs the official Wikidata prompts through this same local search loop. It leaves the relation parser unchanged. If a model adds a `wiki.relation.` prefix to a plain label, that prediction can still fail lookup.
+
+For reproducibility, `run.json` records `settings.prompt_profile` and `settings.resolved_prompt_profile`, plus hashes of the original template file and the profile module. Each call in `predictions.jsonl` records the rendered user-prompt hash. Older runs without profile fields used Freebase.
+
 ## What changed
 
 | Component | Behavior |
 | --- | --- |
-| Search and prompts | The upstream loop calls its original relation parser, entity scorer, global pruning, reasoning and fallback functions. The prompt file is unchanged. The local runner supports LLM pruning. It sends the original system and user messages with free-form output. |
+| Search and prompts | The upstream loop calls its original relation parser, entity scorer, global pruning, reasoning and fallback functions. The prompt file is unchanged. The local runner supports LLM pruning. It sends the original system message and uses free-form output. The default profile preserves the original user messages. |
 | Graph | Indexed local triples replace SPARQL. IDs need no Freebase `m.` prefix. Canonical edges retain their stored direction. The default `--direction both` matches the Freebase lookup policy. Use `--direction outgoing` for a directed ablation. |
 | Names | Entity titles fall back to IDs. Relations use titles where available unless the dataset card specifies ID display. Ambiguous names and titles containing parser delimiters fall back to IDs. Unsupported relation tokens raise an error. |
 | Sampling | Deduplicated KG edges are sorted by the shared index. Python sampling and the backend receive seed 42 by default. SPARQL result order and model sampling may differ across servers. |

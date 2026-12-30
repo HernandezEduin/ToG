@@ -42,7 +42,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Integration(unittest.TestCase):
-    def exercise(self, root, backend, annotations=False):
+    def exercise(self, root, backend, annotations=False, profile=None):
         data = root / "pq"
         data.mkdir()
         with (data / "filtered_qa_nhop.csv").open("w", newline="") as f:
@@ -71,6 +71,8 @@ class Integration(unittest.TestCase):
                 cmd = [sys.executable, "-m", "theseus.run", "--dataset", "pq", "--data-dir", str(root),
                        "--api-config", str(api), "--model-config", str(KGQA / "configs/models/qwen3.5.json"),
                        "--output", str(run)]
+                if profile:
+                    cmd += ["--prompt-profile", profile]
                 if annotations:
                     cmd += ["--variant", "annotations"]
                 process = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
@@ -78,6 +80,13 @@ class Integration(unittest.TestCase):
             finally:
                 server.shutdown()
                 thread.join()
+        manifest = json.loads((run / "run.json").read_text())
+        self.assertEqual(manifest["settings"]["prompt_profile"], profile or "freebase")
+        resolved = "general" if profile == "general" else "freebase"
+        self.assertEqual(manifest["settings"]["resolved_prompt_profile"], resolved)
+        self.assertEqual(len(manifest["prompt_profile_sha256"]), 64)
+        first = server.requests[0]["messages"][1]["content"]
+        self.assertIn("Copy each relation" if profile == "general" else "Brahui", first)
         expected = (["/api/tags"] + ["/api/chat"] * 4 if backend == "ollama"
                     else ["/api/models"] + ["/ollama/api/chat"] * 4)
         self.assertEqual(server.routes, expected)
@@ -111,7 +120,11 @@ class Integration(unittest.TestCase):
 
     def test_openwebui_annotation_only(self):
         with tempfile.TemporaryDirectory() as root:
-            self.exercise(Path(root), "openwebui", True)
+            self.exercise(Path(root), "openwebui", True, profile="auto")
+
+    def test_general_overrides_freebase_card(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.exercise(Path(root), "ollama", profile="general")
 
     def test_search_and_generation_are_distinct(self):
         g = Graph({("s", "r", "t"), ("s", "r", "u")}, {}, {})

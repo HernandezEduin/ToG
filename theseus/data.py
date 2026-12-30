@@ -77,6 +77,7 @@ class Dataset:
         root = args.data_dir / args.dataset
         card_path = KGQA / "configs" / "datasets" / f"{args.dataset}.json"
         card = json.loads(card_path.read_text(encoding="utf-8"))
+        self.schema = card.get("kg_schema")
         self.variant = args.variant or card["default_variant"]
         variant = card["variants"][self.variant]
         self.annotations = variant["graph_source"] == "annotations"

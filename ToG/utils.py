@@ -14,6 +14,12 @@ else:
 # The original CLI never binds this per-question adapter.
 local_backend = ContextVar("local_backend", default=None)
 
+
+def prompt_overrides():
+    backend = local_backend.get()
+    return backend.prompts if backend is not None else None
+
+
 def retrieve_top_docs(query, docs, model, width=3):
     """
     Retrieve the topn most relevant documents for the given query.

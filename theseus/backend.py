@@ -6,6 +6,7 @@ from model.base_llm_client import BaseLLMKGQAClient
 from model.model_config import load_model_profile
 
 from ToG import main_freebase, utils
+from .prompts import TEMPLATES
 
 
 class ToGSession(requests.Session):
@@ -32,7 +33,8 @@ def connect(args, context):
 
 
 class Episode:
-    def __init__(self, graph, client):
+    def __init__(self, graph, client, prompt_profile="freebase"):
+        self.prompts = TEMPLATES[prompt_profile]
         self.graph = graph
         self.client = client
         self.outputs = []

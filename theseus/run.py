@@ -12,12 +12,15 @@ from tqdm import tqdm
 from ToG import main_freebase
 from .backend import Episode, connect
 from .data import KGQA, Dataset, digest
+from .prompts import PROFILES, resolve_profile
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verbose", action="store_true", help="Show original per-question ToG messages")
     parser.add_argument("--dataset", required=True)
+    parser.add_argument("--prompt-profile", choices=PROFILES, default="freebase",
+                        help="Prompt templates (default: freebase). auto uses the dataset card's kg_schema.")
     parser.add_argument("--variant", help="Dataset card variant, e.g. filtered, source, annotations")
     parser.add_argument("--data-dir", type=Path, default=KGQA / "data")
     parser.add_argument("--hops", default="n")
@@ -68,6 +71,7 @@ def manifest(args, data, client):
         "settings": {**settings, "variant": data.variant, "context_window": data.context},
         "input_sha256": data.hashes, "model_profile": client.model_profile.to_dict(),
         "model": client.model_choice, "backend": "openwebui" if client.api_key else "ollama",
+        "prompt_profile_sha256": digest(Path(__file__).with_name("prompts.py")),
         "prompt_file_sha256": digest(Path(main_freebase.__file__).with_name("prompt_list.py")),
     }
 
@@ -75,6 +79,7 @@ def manifest(args, data, client):
 def main():
     args = parse_args()
     data = Dataset(args)
+    args.resolved_prompt_profile = resolve_profile(args.prompt_profile, data.schema)
     random.seed(args.seed)
     if args.output.exists():
         raise FileExistsError(args.output)
@@ -89,7 +94,7 @@ def main():
                 open(devnull, "w") as quiet, \
                 tqdm(data.rows(), total=total, desc=f"{args.dataset} / {args.split}", unit="question", dynamic_ncols=True) as progress:
             for row in progress:
-                episode = Episode(data.for_row(row), client)
+                episode = Episode(data.for_row(row), client, args.resolved_prompt_profile)
                 with (nullcontext() if args.verbose else redirect_stdout(quiet)):
                     result = episode.search(row["Question"], row["Source-Entity"], args)
                 record = dict(question_id=row["Question-Number"], source=row["Source-Entity"],
