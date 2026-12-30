@@ -1,5 +1,8 @@
-from SPARQLWrapper import SPARQLWrapper, JSON
-from utils import *
+if __package__:
+    from .utils import *
+else:
+    from SPARQLWrapper import SPARQLWrapper, JSON
+    from utils import *
 
 SPARQLPATH = "http://192.168.80.12:8890/sparql"  # depend on your own internal address and port, shown in Freebase folder's readme.md
 
@@ -35,6 +38,8 @@ def replace_entities_prefix(entities):
 
 
 def id2entity_name_or_type(entity_id):
+    if local_backend.get() is not None:
+        return local_backend.get().graph.name(entity_id)
     sparql_query = sparql_id % (entity_id, entity_id)
     sparql = SPARQLWrapper(SPARQLPATH)
     sparql.setQuery(sparql_query)
@@ -45,16 +50,6 @@ def id2entity_name_or_type(entity_id):
     else:
         return results["results"]["bindings"][0]['tailEntity']['value']
     
-from freebase_func import *
-from prompt_list import *
-import json
-import time
-import openai
-import re
-from prompt_list import *
-from rank_bm25 import BM25Okapi
-from sentence_transformers import util
-from sentence_transformers import SentenceTransformer
 
 
 def clean_relations(string, entity_id, head_relations):
@@ -106,7 +101,9 @@ def construct_entity_score_prompt(question, relation, entity_candidates):
     return score_entity_candidates_prompt.format(question, relation) + "; ".join(entity_candidates) + '\nScore: '
 
 
-def relation_search_prune(entity_id, entity_name, pre_relations, pre_head, question, args):
+def lookup_relations(entity_id):
+    if local_backend.get() is not None:
+        return local_backend.get().graph.relations(entity_id)
     sparql_relations_extract_head = sparql_head_relations % (entity_id)
     head_relations = execurte_sparql(sparql_relations_extract_head)
     head_relations = replace_relation_prefix(head_relations)
@@ -115,6 +112,11 @@ def relation_search_prune(entity_id, entity_name, pre_relations, pre_head, quest
     tail_relations = execurte_sparql(sparql_relations_extract_tail)
     tail_relations = replace_relation_prefix(tail_relations)
 
+    return head_relations, tail_relations
+
+
+def relation_search_prune(entity_id, entity_name, pre_relations, pre_head, question, args):
+    head_relations, tail_relations = lookup_relations(entity_id)
     if args.remove_unnecessary_rel:
         head_relations = [relation for relation in head_relations if not abandon_rels(relation)]
         tail_relations = [relation for relation in tail_relations if not abandon_rels(relation)]
@@ -150,6 +152,8 @@ def relation_search_prune(entity_id, entity_name, pre_relations, pre_head, quest
     
     
 def entity_search(entity, relation, head=True):
+    if local_backend.get() is not None:
+        return local_backend.get().graph.neighbors(entity, relation, head)
     if head:
         tail_entities_extract = sparql_tail_entities_extract% (entity, relation)
         entities = execurte_sparql(tail_entities_extract)

@@ -1,12 +1,18 @@
-from prompt_list import *
+from contextvars import ContextVar
 import json
 import time
-import openai
 import re
-from prompt_list import *
-from rank_bm25 import BM25Okapi
-from sentence_transformers import util
-from sentence_transformers import SentenceTransformer
+
+if __package__:
+    from .prompt_list import *
+else:
+    from prompt_list import *
+    import openai
+    from rank_bm25 import BM25Okapi
+    from sentence_transformers import util, SentenceTransformer
+
+# The original CLI never binds this per-question adapter.
+local_backend = ContextVar("local_backend", default=None)
 
 def retrieve_top_docs(query, docs, model, width=3):
     """
@@ -104,6 +110,8 @@ def clean_relations_bm25_sent(topn_relations, topn_scores, entity_id, head_relat
 
 
 def run_llm(prompt, temperature, max_tokens, opeani_api_keys, engine="gpt-3.5-turbo"):
+    if local_backend.get() is not None:
+        return local_backend.get().generate(prompt, temperature, max_tokens)
     if "llama" in engine.lower():
         openai.api_key = "EMPTY"
         openai.api_base = "http://localhost:8000/v1"  # your local llama server port
@@ -154,6 +162,8 @@ def clean_scores(string, entity_candidates):
     
 
 def save_2_jsonl(question, answer, cluster_chain_of_entities, file_name):
+    if local_backend.get() is not None:
+        return local_backend.get().save(question, answer, cluster_chain_of_entities)
     dict = {"question":question, "results": answer, "reasoning_chains": cluster_chain_of_entities}
     with open("ToG_{}.jsonl".format(file_name), "a") as outfile:
         json_str = json.dumps(dict)

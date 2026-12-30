@@ -1,12 +1,15 @@
-from tqdm import tqdm
 import argparse
-from utils import *
-from freebase_func import *
 import random
-from client import *
+
+if __package__:
+    from .freebase_func import *
+else:
+    from utils import *
+    from freebase_func import *
+    from client import *
 
 
-if __name__ == '__main__':
+def build_parser():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset", type=str,
                         default="webqsp", help="choose the dataset.")
@@ -30,11 +33,11 @@ if __name__ == '__main__':
                         default=5, help="Number of entities retained during entities search.")
     parser.add_argument("--prune_tools", type=str,
                         default="llm", help="prune tools for ToG, can be llm (same as LLM_type), bm25 or sentencebert.")
-    args = parser.parse_args()
+    return parser
 
-    datas, question_string = prepare_dataset(args.dataset)
-    print("Start Running ToG on %s dataset." % args.dataset)
-    for data in tqdm(datas):
+
+def run(datas, question_string, args):
+    for data in datas:
         question = data[question_string]
         topic_entity = data['topic_entity']
         cluster_chain_of_entities = []
@@ -106,3 +109,11 @@ if __name__ == '__main__':
         if not flag_printed:
             results = generate_without_explored_paths(question, args)
             save_2_jsonl(question, results, [], file_name=args.dataset)
+
+
+if __name__ == '__main__':
+    from tqdm import tqdm
+    args = build_parser().parse_args()
+    datas, question_string = prepare_dataset(args.dataset)
+    print("Start Running ToG on %s dataset." % args.dataset)
+    run(tqdm(datas), question_string, args)
