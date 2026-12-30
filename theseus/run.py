@@ -1,9 +1,13 @@
 """Run the original ToG Freebase loop with an LLM_KGQA checkout on PYTHONPATH."""
 import argparse
+from contextlib import redirect_stdout, nullcontext
+from os import devnull
 import json
 import random
 import subprocess
 from pathlib import Path
+
+from tqdm import tqdm
 
 from ToG import main_freebase
 from .backend import Episode, connect
@@ -12,6 +16,7 @@ from .data import KGQA, Dataset, digest
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verbose", action="store_true", help="Show original per-question ToG messages")
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--variant", help="Dataset card variant, e.g. filtered, source, annotations")
     parser.add_argument("--data-dir", type=Path, default=KGQA / "data")
@@ -54,7 +59,7 @@ def revision(root):
 
 def manifest(args, data, client):
     settings = {k: v for k, v in vars(args).items() if k not in {
-        "LLM_type", "opeani_api_keys", "api_config", "data_dir", "model_config", "output"
+        "LLM_type", "opeani_api_keys", "api_config", "data_dir", "model_config", "output", "verbose"
     }}
     return {
         "upstream": "7ccbb92e17579f934bb778386230de47eca0ab67",
@@ -74,16 +79,19 @@ def main():
     if args.output.exists():
         raise FileExistsError(args.output)
     # Validate the requested split before opening an inference connection.
-    next(data.rows())
+    total = sum(1 for _ in data.rows())
     client = connect(args, data.context)
     try:
         args.output.mkdir(parents=True, exist_ok=False)
         metadata = manifest(args, data, client)
         (args.output / "run.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
-        with (args.output / "predictions.jsonl").open("x", encoding="utf-8") as out:
-            for row in data.rows():
+        with (args.output / "predictions.jsonl").open("x", encoding="utf-8") as out, \
+                open(devnull, "w") as quiet, \
+                tqdm(data.rows(), total=total, desc=f"{args.dataset} / {args.split}", unit="question", dynamic_ncols=True) as progress:
+            for row in progress:
                 episode = Episode(data.for_row(row), client)
-                result = episode.search(row["Question"], row["Source-Entity"], args)
+                with (nullcontext() if args.verbose else redirect_stdout(quiet)):
+                    result = episode.search(row["Question"], row["Source-Entity"], args)
                 record = dict(question_id=row["Question-Number"], source=row["Source-Entity"],
                               **result)
                 print(json.dumps(record, ensure_ascii=False), file=out, flush=True)
