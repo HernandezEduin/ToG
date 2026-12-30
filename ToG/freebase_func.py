@@ -57,6 +57,9 @@ def clean_relations(string, entity_id, head_relations):
     relations=[]
     for match in re.finditer(pattern, string):
         relation = match.group("relation").strip()
+        profile = prompt_overrides()
+        if profile and hasattr(profile, "decode_relation"):
+            relation = profile.decode_relation(relation)
         if ';' in relation:
             continue
         score = match.group("score")
@@ -102,6 +105,8 @@ def construct_relation_prune_prompt(question, entity_name, total_relations, args
 def construct_entity_score_prompt(question, relation, entity_candidates):
     profile = prompt_overrides()
     template = profile.entity if profile else score_entity_candidates_prompt
+    if profile and hasattr(profile, "encode_relation"):
+        relation = profile.encode_relation(relation)
     return template.format(question, relation) + "; ".join(entity_candidates) + '\nScore: '
 
 
@@ -227,7 +232,7 @@ def half_stop(question, cluster_chain_of_entities, depth, args):
 def generate_answer(question, cluster_chain_of_entities, args): 
     profile = prompt_overrides()
     prompt = (profile.fallback if profile else answer_prompt) + question + '\n'
-    chain_prompt = '\n'.join([', '.join([str(x) for x in chain]) for sublist in cluster_chain_of_entities for chain in sublist])
+    chain_prompt = '\n'.join([', '.join([str(profile.encode_relation(x) if i == 1 and profile and hasattr(profile, 'encode_relation') else x) for i, x in enumerate(chain)]) for sublist in cluster_chain_of_entities for chain in sublist])
     prompt += "\nKnowledge Triplets: " + chain_prompt + (profile.answer_suffix if profile else 'A: ')
     result = run_llm(prompt, args.temperature_reasoning, args.max_length, args.opeani_api_keys, args.LLM_type, stage="half_stop")
     return result
@@ -255,7 +260,7 @@ def entity_prune(total_entities_id, total_relations, total_candidates, total_top
 def reasoning(question, cluster_chain_of_entities, args):
     profile = prompt_overrides()
     prompt = (profile.reasoning if profile else prompt_evaluate) + question
-    chain_prompt = '\n'.join([', '.join([str(x) for x in chain]) for sublist in cluster_chain_of_entities for chain in sublist])
+    chain_prompt = '\n'.join([', '.join([str(profile.encode_relation(x) if i == 1 and profile and hasattr(profile, 'encode_relation') else x) for i, x in enumerate(chain)]) for sublist in cluster_chain_of_entities for chain in sublist])
     prompt += "\nKnowledge Triplets: " + chain_prompt + (profile.answer_suffix if profile else 'A: ')
 
     response = run_llm(prompt, args.temperature_reasoning, args.max_length, args.opeani_api_keys, args.LLM_type, stage="reasoning")
